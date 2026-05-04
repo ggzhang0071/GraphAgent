@@ -9,6 +9,7 @@ import os.path as osp
 import glob
 from lightning.pytorch import seed_everything
 from sentence_transformers import SentenceTransformer
+from huggingface_hub import snapshot_download
 
 seed_everything(42)
 
@@ -17,10 +18,13 @@ DEFAULT_GRAPH_PATCH_TOKEN = "<g_patch>"
 DEFAULT_G_START_TOKEN = "<g_start>"
 DEFAULT_G_END_TOKEN = "<g_end>"
 
+st_model_path = os.environ['SENTENCE_TRANSFORMER_MODEL_PATH']
+if not osp.exists(st_model_path):
+    st_model_path = snapshot_download(repo_id=st_model_path)
+sentence_transformer = SentenceTransformer(st_model_path, device='cpu')
 
-sentence_transformer = SentenceTransformer(os.environ['SENTENCE_TRANSFORMER_MODEL_PATH'])
-
-device = 'cuda:0'
+# Use CPU for graph tokenizer to avoid OOM on GPUs (occupied by GraphAgent-8B)
+device = 'cpu'
 
 def load_graph_tokenizer_pretrained(model_name, pretrain_model_path): 
     # load conig json
@@ -78,6 +82,9 @@ def encode_node_text(pyg_graph):
 
         for i, node_text in enumerate(node_set["description"]):
             node_text_emb = sentence_transformer.encode([node_text], convert_to_tensor=True)[0]
+            if torch.isnan(node_text_emb).any():
+                print(f"WARNING: NaN in sentence_transformer encode for '{node_text[:50]}...', using zeros")
+                node_text_emb = torch.zeros_like(node_text_emb)
             x_dict_type_i[i] = node_text_emb
         
         node_set["x"] = x_dict_type_i
@@ -88,6 +95,11 @@ def encode_node_text(pyg_graph):
 
 def hetero_graph_tokenize(pyg_graph): 
     pretrained_gnn_path = os.environ['GRAPH_TOKENIZE_MODEL_PATH']
+    
+    if not osp.exists(pretrained_gnn_path):
+        print(f"Downloading graph tokenizer {pretrained_gnn_path} from HuggingFace Hub...")
+        pretrained_gnn_path = snapshot_download(repo_id=pretrained_gnn_path)
+        print(f"Graph tokenizer downloaded to: {pretrained_gnn_path}")
 
     node_edge_type_emb_dict = build_meta_type_emb_dict(pyg_graph)
     pyg_graph = encode_node_text(pyg_graph)
@@ -120,6 +132,11 @@ def hetero_graph_tokenize(pyg_graph):
             edge_index_dict = pyg_graph.edge_index_dict,  # Support both.
             node_type_feas_dict = node_type_feat_dict_i,
             edge_type_feas_dict = edge_type_feat_dict_i)
+        
+        for k in res:
+            if torch.isnan(res[k]).any():
+                print(f"WARNING: NaN detected in {k}, replacing with zeros")
+                res[k] = torch.nan_to_num(res[k], nan=0.0)
     
     pyg_graph.x_dict = res
     return pyg_graph

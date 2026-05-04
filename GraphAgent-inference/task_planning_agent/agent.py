@@ -5,7 +5,6 @@ from langchain_core.output_parsers import JsonOutputParser
 # from utils.langgraph_utils import create_langgraph_agent
 from utils.storage import mem_store
 from .prompts import few_shot_example_1, few_shot_example_2, few_shot_example_3
-from langchain.prompts import SystemMessagePromptTemplate
 from utils.llm import llm
 
 system_prompt_template = """
@@ -49,7 +48,8 @@ system_prompt = PromptTemplate(
         "few_shot_examples": few_shot_example_1 + few_shot_example_2 + few_shot_example_3,
     },
 )
-prompt = ChatPromptTemplate.from_messages([SystemMessagePromptTemplate(prompt=system_prompt), ("user", "{input}")])
+system_text = system_prompt.format().replace("{", "{{").replace("}", "}}")
+prompt = ChatPromptTemplate.from_messages([("system", system_text), ("user", "{input}")])
 
 def save_output_to_mem_store(output):
     for key, value in output.items():

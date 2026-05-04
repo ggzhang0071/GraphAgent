@@ -7,17 +7,26 @@ from graph_tokenizer.graph_tokenizer import DEFAULT_GRAPH_PATCH_TOKEN, DEFAULT_G
 from accelerate import load_checkpoint_and_dispatch, init_empty_weights
 import os
 from colorama import Fore, Style
+from huggingface_hub import snapshot_download
 
 class GraphActionAgent:
     def __init__(self):
         model_path = os.environ['GRAPH_ACTION_MODEL_PATH']
         
-        hf_config = AutoConfig.from_pretrained(model_path)
-        with init_empty_weights():
-            self.llm = HeteroGraphLLMForCausalLM(config=hf_config)
-
+        # Download model from HuggingFace Hub if not cached locally
+        if not os.path.exists(model_path):
+            print(f"Downloading model {model_path} from HuggingFace Hub...")
+            model_path = snapshot_download(repo_id=model_path)
+            print(f"Model downloaded to: {model_path}")
+        
+        torch.cuda.empty_cache()
+        self.llm = HeteroGraphLLMForCausalLM.from_pretrained(
+            model_path,
+            device_map="auto",
+            torch_dtype=torch.float16,
+            low_cpu_mem_usage=True,
+        )
         self.llm.model.graph_tower = "MetaHGT_imdb_dblp_epoch5"
-        self.llm = load_checkpoint_and_dispatch(self.llm, model_path, device_map="auto", dtype=torch.bfloat16, no_split_module_classes=["LlamaDecoderLayer"])
         self.llm.eval()
 
         tokenizer = transformers.AutoTokenizer.from_pretrained(
@@ -45,6 +54,7 @@ class GraphActionAgent:
         ]
 
         input_ids = input["input_ids"].to(self.llm.device)
+        torch.cuda.empty_cache()
 
         output_ids = self.llm.generate(
                 input_ids,
@@ -53,7 +63,7 @@ class GraphActionAgent:
                 hetero_key_order = input["hetero_key_order"], 
                 do_sample=True,
                 temperature=0.6,
-                max_new_tokens=2048,
+                max_new_tokens=512,
                 top_p=0.9,
                 eos_token_id=terminators,
                 pad_token_id=self.tokenizer.pad_token_id,

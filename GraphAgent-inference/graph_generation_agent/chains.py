@@ -3,7 +3,6 @@ from langchain_core.prompts import ChatPromptTemplate, PromptTemplate
 from langchain_core.output_parsers import JsonOutputParser
 from pydantic import BaseModel, Field
 
-from langchain.prompts import SystemMessagePromptTemplate
 from .scaffold_text_and_keywords_prompts import scaffold_texts_from_input_example, keywords_from_scaffold_text_example
 from .scaffold_node_extraction_prompts import few_shot_example_1, few_shot_example_2, few_shot_example_3
 
@@ -54,7 +53,8 @@ def create_scaffold_node_extraction_chain(llm, few_shot_examples = []):
             "few_shot_examples": "\n\n".join(few_shot_examples),
         },
     )
-    prompt = ChatPromptTemplate.from_messages([SystemMessagePromptTemplate(prompt=system_prompt), ("user", "Knowledge Text: {knowledge_text}\nUser Annotation: {user_annotation}")])
+    system_text = system_prompt.format().replace("{", "{{").replace("}", "}}")
+    prompt = ChatPromptTemplate.from_messages([("system", system_text), ("user", "Knowledge Text: {knowledge_text}\nUser Annotation: {user_annotation}")])
 
     chain = (
         {
@@ -91,7 +91,8 @@ def create_scaffold_text_parsing_chain(llm, few_shot_examples = []):
         # partial_variables={"one_shot_example": peer_review_decision_scaffold_texts_from_input_example}
         partial_variables={"few_shot_examples": "\n\n".join(few_shot_examples)}
     )
-    prompt = ChatPromptTemplate.from_messages([SystemMessagePromptTemplate(prompt=system_prompt), ("user", "Knowledge Text: {knowledge_text}\nScaffold Nodes: {scaffold_nodes}")])
+    system_text = system_prompt.format().replace("{", "{{").replace("}", "}}")
+    prompt = ChatPromptTemplate.from_messages([("system", system_text), ("user", "Knowledge Text: {knowledge_text}\nScaffold Nodes: {scaffold_nodes}")])
     output_parser = JsonOutputParser(pydantic_object=ScaffoldTextParsingOutput)
     chain = (
         {
@@ -127,7 +128,8 @@ def create_keywords_from_scaffold_text_chain(llm, few_shot_examples = []):
         input_variables=[],
         partial_variables={"few_shot_examples": "\n\n".join(few_shot_examples)}
     )
-    prompt = ChatPromptTemplate.from_messages([SystemMessagePromptTemplate(prompt=system_prompt), ("user", "input: {input}")])
+    system_text = system_prompt.format().replace("{", "{{").replace("}", "}}")
+    prompt = ChatPromptTemplate.from_messages([("system", system_text), ("user", "input: {input}")])
     output_parser = JsonOutputParser(pydantic_object=KeywordsOutput)
     chain = (
         prompt

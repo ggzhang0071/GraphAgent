@@ -1,6 +1,6 @@
 from torch_geometric.data import HeteroData
 from utils.llm import llm
-from langchain_core.prompts import ChatPromptTemplate, PromptTemplate, SystemMessagePromptTemplate, MessagesPlaceholder
+from langchain_core.prompts import ChatPromptTemplate, PromptTemplate, MessagesPlaceholder
 from pydantic import BaseModel, Field
 from langchain_core.output_parsers import JsonOutputParser
 from sentence_transformers import SentenceTransformer
@@ -53,7 +53,7 @@ def create_node_edge_type_description_chain():
         #     "format_instructions": output_parser.get_format_instructions(),
         # },
     )
-    prompt = ChatPromptTemplate.from_messages([SystemMessagePromptTemplate(prompt=system_prompt), ("user", "node types: {node_type_list}\nedge types: {edge_type_list}")])
+    prompt = ChatPromptTemplate.from_messages([("system", system_prompt), ("user", "node types: {node_type_list}\nedge types: {edge_type_list}")])
 
     node_edge_type_description_chain = prompt | (lambda x: (print("prompt: ", x), x)[1]) | llm | output_parser | (lambda x: (print("output: ", x), x)[1])
 
