@@ -16,9 +16,28 @@ def save_pyg_graph_to_mem(x):
     return x
 
 def parse_keywords_from_scaffold_texts(x, chain=keywords_from_scaffold_text_chain):
-    scaffold_texts = x["scaffold_texts_parsing_output"]["scaffold_texts"]
+    scaffold_nodes = x["scaffold_nodes_extraction_output"]["scaffold_nodes"]
+    scaffold_texts = x["scaffold_texts_parsing_output"].get("scaffold_texts", [])
+    scaffold_text_by_id = {
+        item.get("node_id", item.get("id")): item.get("text", "")
+        for item in scaffold_texts
+        if isinstance(item, dict)
+    }
+
+    normalized_scaffold_texts = []
+    for idx, node in enumerate(scaffold_nodes):
+        node_id = node.get("id", idx)
+        text = scaffold_text_by_id.get(node_id)
+        if not text:
+            text = (
+                node.get("description")
+                or f"{node.get('name', node.get('type', 'scaffold node'))}: {x.get('knowledge_text', '')}"
+            )
+        normalized_scaffold_texts.append({"node_id": node_id, "text": text})
+
+    x["scaffold_texts_parsing_output"]["scaffold_texts"] = normalized_scaffold_texts
     keywords = {}
-    for item in scaffold_texts:
+    for item in normalized_scaffold_texts:
         keywords[item["node_id"]] = chain.invoke({"input": item["text"]})["keywords"]
     return keywords
 

@@ -12,8 +12,25 @@ def build_hetero_graph_from_scaffold_keywords_v2(data_dict, add_edges_to_first_s
     scaffold_texts: list[dict] = data_dict.get("scaffold_texts_parsing_output")["scaffold_texts"]
     keywords_of_scaffold_nodes: dict[int, list[dict]] = data_dict.get("keywords")
 
-    for i in range(len(scaffold_nodes)):
-        scaffold_nodes[i]["description"] = scaffold_texts[i]["text"]
+    scaffold_text_by_id = {
+        item.get("node_id", item.get("id")): item.get("text", "")
+        for item in scaffold_texts
+        if isinstance(item, dict)
+    }
+    for i, node in enumerate(scaffold_nodes):
+        node_id = node.get("id", i)
+        node["description"] = (
+            scaffold_text_by_id.get(node_id)
+            or node.get("description")
+            or f"{node.get('name', node.get('type', 'scaffold node'))}: {data_dict.get('knowledge_text', '')}"
+        )
+
+    normalized_keywords = {}
+    for scaffold_node_id, keyword_nodes in keywords_of_scaffold_nodes.items():
+        if isinstance(scaffold_node_id, str) and scaffold_node_id.isdigit():
+            scaffold_node_id = int(scaffold_node_id)
+        normalized_keywords[scaffold_node_id] = keyword_nodes
+    keywords_of_scaffold_nodes = normalized_keywords
 
     num_scaffold_nodes = len(scaffold_nodes)
     num_keyword_nodes = sum([len(item) for item in keywords_of_scaffold_nodes.values()])
@@ -23,7 +40,7 @@ def build_hetero_graph_from_scaffold_keywords_v2(data_dict, add_edges_to_first_s
     idx = 0
     for item in scaffold_nodes:
         item["unified_idx"] = idx
-        idx_to_node[idx] = item
+        idx_to_node[item.get("id", idx)] = item
         idx += 1
     for item in keywords_of_scaffold_nodes:
         for keyword in keywords_of_scaffold_nodes[item]:
@@ -64,6 +81,8 @@ def build_hetero_graph_from_scaffold_keywords_v2(data_dict, add_edges_to_first_s
     
     # edges between anchor_scaffold_nodes and keywords
     for scaffold_node_id, keyword_nodes in keywords_of_scaffold_nodes.items():
+        if scaffold_node_id not in idx_to_node:
+            continue
         dst_nodes = [item["local_idx"] for item in keyword_nodes]
         src_nodes = [idx_to_node[scaffold_node_id]["local_idx"]] * len(dst_nodes)
         meta_path = [idx_to_node[scaffold_node_id]["type"], "has_keyword", "keyword"]

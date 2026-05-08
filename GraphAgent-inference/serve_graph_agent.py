@@ -1,5 +1,10 @@
 import sys
 import os
+
+# Keep this before importing modules that may import torch.
+# It makes `python serve_graph_agent.py ...` use physical GPU 1 by default too.
+os.environ.setdefault("CUDA_VISIBLE_DEVICES", "1")
+
 from utils.storage import mem_store
 from utils.args_parser import args
 from task_planning_agent.agent import agent as task_planning_agent

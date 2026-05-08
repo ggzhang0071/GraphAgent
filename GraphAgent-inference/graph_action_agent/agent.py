@@ -6,12 +6,28 @@ from graph_tokenizer.build_input import build_input
 from graph_tokenizer.graph_tokenizer import DEFAULT_GRAPH_PATCH_TOKEN, DEFAULT_G_START_TOKEN, DEFAULT_G_END_TOKEN
 from accelerate import load_checkpoint_and_dispatch, init_empty_weights
 import os
+import json
 from colorama import Fore, Style
 from huggingface_hub import snapshot_download
+
+
+def parse_max_memory(max_memory):
+    if not max_memory:
+        return None
+
+    parsed = json.loads(max_memory)
+    return {
+        int(key) if isinstance(key, str) and key.isdigit() else key: value
+        for key, value in parsed.items()
+    }
+
 
 class GraphActionAgent:
     def __init__(self):
         model_path = os.environ['GRAPH_ACTION_MODEL_PATH']
+        device_map = os.environ.get("GRAPH_ACTION_DEVICE_MAP", "auto")
+        max_memory = parse_max_memory(os.environ.get("GRAPH_ACTION_MAX_MEMORY"))
+        offload_folder = os.environ.get("GRAPH_ACTION_OFFLOAD_FOLDER")
         
         # Download model from HuggingFace Hub if not cached locally
         if not os.path.exists(model_path):
@@ -19,12 +35,32 @@ class GraphActionAgent:
             model_path = snapshot_download(repo_id=model_path)
             print(f"Model downloaded to: {model_path}")
         
+        visible_devices = os.environ.get("CUDA_VISIBLE_DEVICES", "<all>")
+        print(
+            f"GraphActionAgent CUDA_VISIBLE_DEVICES={visible_devices}; "
+            f"torch sees {torch.cuda.device_count()} CUDA device(s); "
+            f"device_map={device_map}"
+        )
+        if max_memory is not None:
+            print(f"GraphActionAgent max_memory={max_memory}")
+        if offload_folder:
+            os.makedirs(offload_folder, exist_ok=True)
+            print(f"GraphActionAgent offload_folder={offload_folder}")
+
+        model_kwargs = {
+            "device_map": device_map,
+            "torch_dtype": torch.float16,
+            "low_cpu_mem_usage": True,
+        }
+        if max_memory is not None:
+            model_kwargs["max_memory"] = max_memory
+        if offload_folder:
+            model_kwargs["offload_folder"] = offload_folder
+
         torch.cuda.empty_cache()
         self.llm = HeteroGraphLLMForCausalLM.from_pretrained(
             model_path,
-            device_map="auto",
-            torch_dtype=torch.float16,
-            low_cpu_mem_usage=True,
+            **model_kwargs,
         )
         self.llm.model.graph_tower = "MetaHGT_imdb_dblp_epoch5"
         self.llm.eval()
