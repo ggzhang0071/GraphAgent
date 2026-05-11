@@ -18,13 +18,28 @@ DEFAULT_GRAPH_PATCH_TOKEN = "<g_patch>"
 DEFAULT_G_START_TOKEN = "<g_start>"
 DEFAULT_G_END_TOKEN = "<g_end>"
 
+def resolve_torch_device(device_name, env_name):
+    if device_name == "auto":
+        device_name = "cuda:0" if torch.cuda.is_available() else "cpu"
+    if device_name.startswith("cuda") and not torch.cuda.is_available():
+        print(f"CUDA is not available, falling back {env_name} from {device_name} to cpu.")
+        device_name = "cpu"
+    return device_name
+
 st_model_path = os.environ['SENTENCE_TRANSFORMER_MODEL_PATH']
 if not osp.exists(st_model_path):
     st_model_path = snapshot_download(repo_id=st_model_path)
-sentence_transformer = SentenceTransformer(st_model_path, device='cpu')
+sentence_transformer_device = resolve_torch_device(
+    os.environ.get("SENTENCE_TRANSFORMER_DEVICE", "cpu"),
+    "SENTENCE_TRANSFORMER_DEVICE",
+)
+device = resolve_torch_device(
+    os.environ.get("GRAPH_TOKENIZER_DEVICE", "cpu"),
+    "GRAPH_TOKENIZER_DEVICE",
+)
+sentence_transformer = SentenceTransformer(st_model_path, device=sentence_transformer_device)
+print(f"SentenceTransformer device={sentence_transformer_device}; GraphTokenizer device={device}")
 
-# Use CPU for graph tokenizer to avoid OOM on GPUs (occupied by GraphAgent-8B)
-device = 'cpu'
 
 def load_graph_tokenizer_pretrained(model_name, pretrain_model_path): 
     # load conig json
@@ -78,10 +93,10 @@ def encode_node_text(pyg_graph):
         """
         {'x': tensor([[0.]]), 'unified_idx': tensor([0]), 'description': ["Type: paper_contribution; Name: Mamba_model; Description: This paper introduces Mamba, a linear-time sequence model with selective state spaces. It modifies traditional state space models (SSMs) to be input-dependent and presents engineering techniques for enhanced performance. Experiments validate the method's effectiveness, offering various pre-trained model options."]}
         """
-        x_dict_type_i = torch.zeros(len(node_set["description"]), 768)
+        x_dict_type_i = torch.zeros(len(node_set["description"]), 768, device=device)
 
         for i, node_text in enumerate(node_set["description"]):
-            node_text_emb = sentence_transformer.encode([node_text], convert_to_tensor=True)[0]
+            node_text_emb = sentence_transformer.encode([node_text], convert_to_tensor=True)[0].to(device)
             if torch.isnan(node_text_emb).any():
                 print(f"WARNING: NaN in sentence_transformer encode for '{node_text[:50]}...', using zeros")
                 node_text_emb = torch.zeros_like(node_text_emb)

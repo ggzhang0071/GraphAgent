@@ -4,6 +4,12 @@ import torch
 from torch_geometric.data import Data, HeteroData
 
 
+def _coerce_text(value, fallback):
+    if value is None:
+        return fallback
+    value = str(value).strip()
+    return value if value else fallback
+
 
 
 def build_hetero_graph_from_scaffold_keywords_v2(data_dict, add_edges_to_first_scaffold_node=False) -> HeteroData:
@@ -18,7 +24,13 @@ def build_hetero_graph_from_scaffold_keywords_v2(data_dict, add_edges_to_first_s
         if isinstance(item, dict)
     }
     for i, node in enumerate(scaffold_nodes):
+        if not isinstance(node, dict):
+            node = {"id": i, "name": str(node)}
+            scaffold_nodes[i] = node
         node_id = node.get("id", i)
+        node["id"] = node_id
+        node["type"] = _coerce_text(node.get("type"), "scaffold_node")
+        node["name"] = _coerce_text(node.get("name"), f"scaffold_node_{node_id}")
         node["description"] = (
             scaffold_text_by_id.get(node_id)
             or node.get("description")
@@ -29,7 +41,21 @@ def build_hetero_graph_from_scaffold_keywords_v2(data_dict, add_edges_to_first_s
     for scaffold_node_id, keyword_nodes in keywords_of_scaffold_nodes.items():
         if isinstance(scaffold_node_id, str) and scaffold_node_id.isdigit():
             scaffold_node_id = int(scaffold_node_id)
-        normalized_keywords[scaffold_node_id] = keyword_nodes
+        if not isinstance(keyword_nodes, list):
+            continue
+        sanitized_keywords = []
+        for keyword_idx, keyword in enumerate(keyword_nodes):
+            if not isinstance(keyword, dict):
+                continue
+            name = str(keyword.get("name", "")).strip()
+            description = str(keyword.get("description", "")).strip()
+            if not name and not description:
+                continue
+            keyword["name"] = name or f"keyword_{scaffold_node_id}_{keyword_idx}"
+            keyword["description"] = description or keyword["name"]
+            sanitized_keywords.append(keyword)
+        if sanitized_keywords:
+            normalized_keywords[scaffold_node_id] = sanitized_keywords
     keywords_of_scaffold_nodes = normalized_keywords
 
     num_scaffold_nodes = len(scaffold_nodes)
@@ -84,6 +110,8 @@ def build_hetero_graph_from_scaffold_keywords_v2(data_dict, add_edges_to_first_s
         if scaffold_node_id not in idx_to_node:
             continue
         dst_nodes = [item["local_idx"] for item in keyword_nodes]
+        if not dst_nodes:
+            continue
         src_nodes = [idx_to_node[scaffold_node_id]["local_idx"]] * len(dst_nodes)
         meta_path = [idx_to_node[scaffold_node_id]["type"], "has_keyword", "keyword"]
         edges = torch.stack([torch.tensor(src_nodes), torch.tensor(dst_nodes)], dim=0)
@@ -93,12 +121,12 @@ def build_hetero_graph_from_scaffold_keywords_v2(data_dict, add_edges_to_first_s
             data[*meta_path].edge_index = torch.cat([data[*meta_path].edge_index, edges], dim=1)
     
     # edges between the first scaffold node and other scaffold nodes
-    if add_edges_to_first_scaffold_node:
+    if add_edges_to_first_scaffold_node and scaffold_nodes:
         first_scaffold_node = scaffold_nodes[0]
         src_node = [first_scaffold_node["local_idx"]]
         for i in range(1, len(scaffold_nodes)):
             meta_path = [first_scaffold_node["type"], "has_property", scaffold_nodes[i]["type"]]
-            dst_node = [idx_to_node[i]["local_idx"]]
+            dst_node = [scaffold_nodes[i]["local_idx"]]
             edge = torch.stack([torch.tensor(src_node), torch.tensor(dst_node)], dim=0)
             if not hasattr(data[*meta_path], "edge_index"):
                 data[*meta_path].edge_index = edge

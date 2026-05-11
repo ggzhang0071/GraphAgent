@@ -239,3 +239,45 @@ pyrightconfig.json
 
 # Custom rules (everything added below won't be overriden by 'Generate .gitignore File' if you use 'Update' option)
 
+### GraphAgent local data and generated artifacts ###
+# Training/evaluation datasets and local Hub caches.
+GraphAGent-training/dataset/
+GraphAGent-training/**/.cache/
+GraphAgent-inference/**/.cache/
+
+# Training outputs and experiment logs.
+checkpoints/
+**/checkpoints/
+lightning_logs/
+**/lightning_logs/
+runs/
+wandb/
+outputs/
+
+# Model weights, tensor dumps, and serialized data.
+*.pt
+*.pth
+*.ckpt
+*.bin
+*.safetensors
+*.onnx
+*.gguf
+*.pkl
+*.pickle
+*.npy
+*.npz
+
+# Data, annotations, archives, and generated reports.
+*.json
+*.jsonl
+*.csv
+*.tsv
+*.parquet
+*.arrow
+*.feather
+*.h5
+*.hdf5
+*.tar
+*.tar.gz
+*.tgz
+*.zip

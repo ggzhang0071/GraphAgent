@@ -21,13 +21,30 @@ def parse_max_memory(max_memory):
         for key, value in parsed.items()
     }
 
+def parse_device_map(device_map):
+    if not device_map:
+        return "auto"
+    if device_map in {"auto", "balanced", "balanced_low_0", "sequential"}:
+        return device_map
+    if device_map == "cpu" or device_map.startswith("cuda"):
+        return {"": device_map}
+    if device_map.isdigit():
+        return {"": int(device_map)}
+
+    parsed = json.loads(device_map)
+    return {
+        int(key) if isinstance(key, str) and key.isdigit() else key: value
+        for key, value in parsed.items()
+    }
+
 
 class GraphActionAgent:
     def __init__(self):
         model_path = os.environ['GRAPH_ACTION_MODEL_PATH']
-        device_map = os.environ.get("GRAPH_ACTION_DEVICE_MAP", "auto")
+        device_map = parse_device_map(os.environ.get("GRAPH_ACTION_DEVICE_MAP", "auto"))
         max_memory = parse_max_memory(os.environ.get("GRAPH_ACTION_MAX_MEMORY"))
         offload_folder = os.environ.get("GRAPH_ACTION_OFFLOAD_FOLDER")
+        self.max_new_tokens = int(os.environ.get("GRAPH_ACTION_MAX_NEW_TOKENS", "512"))
         
         # Download model from HuggingFace Hub if not cached locally
         if not os.path.exists(model_path):
@@ -39,7 +56,8 @@ class GraphActionAgent:
         print(
             f"GraphActionAgent CUDA_VISIBLE_DEVICES={visible_devices}; "
             f"torch sees {torch.cuda.device_count()} CUDA device(s); "
-            f"device_map={device_map}"
+            f"device_map={device_map}; "
+            f"max_new_tokens={self.max_new_tokens}"
         )
         if max_memory is not None:
             print(f"GraphActionAgent max_memory={max_memory}")
@@ -62,6 +80,8 @@ class GraphActionAgent:
             model_path,
             **model_kwargs,
         )
+        if hasattr(self.llm, "hf_device_map"):
+            print(f"GraphActionAgent hf_device_map={self.llm.hf_device_map}")
         self.llm.model.graph_tower = "MetaHGT_imdb_dblp_epoch5"
         self.llm.eval()
 
@@ -99,7 +119,7 @@ class GraphActionAgent:
                 hetero_key_order = input["hetero_key_order"], 
                 do_sample=True,
                 temperature=0.6,
-                max_new_tokens=512,
+                max_new_tokens=self.max_new_tokens,
                 top_p=0.9,
                 eos_token_id=terminators,
                 pad_token_id=self.tokenizer.pad_token_id,

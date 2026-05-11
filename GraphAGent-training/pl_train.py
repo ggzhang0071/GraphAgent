@@ -60,7 +60,8 @@ class DataArguments:
 
 @dataclass
 class TrainingArguments:
-    gpus: Optional[str] = field(default="0,1,2,3")
+    gpus: Optional[str] = field(default="1")
+    fsdp_cpu_offload: bool = field(default=False)
 
     cache_dir: Optional[str] = field(default=None)
     optim: str = field(default="adamw_torch")
@@ -326,7 +327,7 @@ def train():
                 else None,  #
                 state_dict_type="full",
                 limit_all_gathers=True,
-                cpu_offload=True,
+                cpu_offload=training_args.fsdp_cpu_offload,
             )
         else:
             strategy = training_args.strategy

@@ -1,10 +1,18 @@
-#!/bin/bash
-base_model=/path/to/llama3-8b-instruct
+#!/usr/bin/env bash
+set -euo pipefail
+
+script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+cd "${script_dir}"
+
+base_model="${GRAPHAGENT_BASE_MODEL:-${BASE_MODEL:-meta-llama/Meta-Llama-3-8B-Instruct}}"
+resume_ckpt="${GRAPHAGENT_STAGE1_RESUME:-}"
+train_gpus="${GRAPHAGENT_TRAIN_GPUS:-1}"
+fsdp_cpu_offload="${GRAPHAGENT_FSDP_CPU_OFFLOAD:-False}"
 
 num_epochs=5
 context_len=8192
 
-python -u pl_train.py \
+cmd=(python -u pl_train.py
     --model_name_or_path ${base_model} \
     --flash_attn True \
     --data_name stage_1_mix_with_higpt \
@@ -22,5 +30,11 @@ python -u pl_train.py \
     --gradient_checkpointing True \
     --lazy_preprocess True \
     --is_graph True \
-    --gpus 0,1,2,3 \
-    --resume checkpoints/higpt-stage1-llama3-MIX-WITH-HiGPT-epoch5-8192/lightning_logs/version_1/model_epoch=1-step=1264.ckpt
+    --gpus "${train_gpus}" \
+    --fsdp_cpu_offload "${fsdp_cpu_offload}")
+
+if [ -n "${resume_ckpt}" ]; then
+    cmd+=(--resume "${resume_ckpt}")
+fi
+
+"${cmd[@]}"
