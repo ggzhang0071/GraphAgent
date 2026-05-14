@@ -19,6 +19,15 @@ from colorama import Fore, Style
 SCRIPT_DIR = Path(__file__).resolve().parent
 REPO_DIR = SCRIPT_DIR.parent
 
+def resolve_runtime_path(value, base_dir=SCRIPT_DIR):
+    path = Path(value).expanduser()
+    if not path.is_absolute():
+        path = base_dir / path
+    return path
+
+
+GRAPH_OUTPUT_DIR = resolve_runtime_path(os.environ.get("GRAPH_OUTPUT_DIR", "outputs/graphs"))
+
 def read_user_instruction(source):
     source_path = Path(source).expanduser()
     candidate_paths = [source_path]
@@ -58,7 +67,7 @@ def main():
 
         grounded_graph = mem_store.mget(["pyg_graph"])[0]
         print(Fore.YELLOW + "GROUNDED GRAPH: " + str(grounded_graph) + Style.RESET_ALL)
-        graph_artifacts = export_graph_artifacts(grounded_graph, SCRIPT_DIR / "outputs" / "graphs")
+        graph_artifacts = export_graph_artifacts(grounded_graph, GRAPH_OUTPUT_DIR)
         print(
             Fore.YELLOW
             + "GRAPH VIEW: "

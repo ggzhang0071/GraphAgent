@@ -113,3 +113,5 @@ echo "  cd ${container_repo_dir}/GraphAgent-inference"
 echo "  pip install -r requirements.txt"
 echo "  # run.sh defaults to local planner; set OPENAI_API_KEY only if you switch to API planner"
 echo "  bash run.sh"
+
+docker exec -it graphagent /bin/bash
